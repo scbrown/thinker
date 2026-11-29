@@ -1,6 +1,9 @@
 file	host	symbol	kind	count	invariant
 base.cpp	mod_base_build	na_decide_base_production	call	1	-
+base.cpp	mod_base_init	na_outcome_base_lifecycle	call	1	-
+base.cpp	mod_base_kill	na_outcome_base_lifecycle	call	1	-
 base.cpp	mod_base_production	na_observe_base_abandon	call	1	-
+base.cpp	mod_base_production	na_outcome_unit_produced	call	1	-
 base.cpp	mod_base_production	na_should_abandon_base	call	1	-
 base.cpp	mod_base_reset	na_pod_note	call	2	-
 base.cpp	mod_base_reset	na_verify_base_production	call	1	-
@@ -99,4 +102,8 @@ plan.cpp	governor_priorities	na_observe_base_governor_config	call	1	-
 plan.cpp	na_gov_priorities_set	na_gov_priorities_set	def	1	-
 plan.cpp	na_governor_policy	na_governor_policy	def	1	-
 tech.cpp	mod_tech_selection	na_decide_faction_tech	call	1	-
+veh.cpp	battle_kill	na_outcome_unit_killed	call	1	-
+veh.cpp	set_action	na_outcome_unit_action	call	1	-
+veh.cpp	set_move_to	na_outcome_unit_action	call	1	-
+veh.cpp	veh_put	na_outcome_unit_action	call	1	-
 veh_turn.cpp	mod_enemy_move	na_move_note	call	3	-
