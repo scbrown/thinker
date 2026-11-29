@@ -8058,6 +8058,42 @@ void na_command_tick(void* hwnd_raw) {
         return;
     }
 
+    // Harness-only: reset all game RNG streams on the game thread, even at load.
+    if (strcmp(line, "reseed") == 0 || strncmp(line, "reseed ", 7) == 0) {
+        const char* digits = line + 6;
+        while (*digits == ' ') {
+            digits++;
+        }
+        uint32_t seed = 0;
+        bool valid = *digits != '\0';
+        for (const char* p = digits; *p && valid; p++) {
+            if (*p < '0' || *p > '9') {
+                valid = false;
+                break;
+            }
+            uint32_t digit = (uint32_t)(*p - '0');
+            if (seed > (UINT32_MAX - digit) / 10) {
+                valid = false;
+                break;
+            }
+            seed = seed * 10 + digit;
+        }
+        if (!valid) {
+            na_cmd_result("reseed", "usage: reseed <uint32 decimal 0..4294967295>", false);
+            return;
+        }
+        // Every stream game_init and setup_random seed: the CRT rand (game_srand), the
+        // engine game_random (game_reseed), Thinker random() and map_rand.
+        game_srand(seed);
+        game_reseed(seed);
+        random_reseed(seed);
+        map_rand.reseed(seed ^ 0xffff);
+        char detail[64];
+        snprintf(detail, sizeof(detail), "reseed=%u", seed);
+        na_cmd_result("reseed", detail, true);
+        return;
+    }
+
     if (strcmp(line, "game-state") == 0) {
         char detail[256];
         int n = snprintf(detail, sizeof(detail),
