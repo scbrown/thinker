@@ -719,10 +719,9 @@ void na_accumulate_end(int faction_id) {
     }
 }
 
-static void na_write_metrics(NaBuf* w, int faction_id, int base_id) {
+static void na_write_faction_metrics(NaBuf* w, int faction_id, bool pairs) {
     Faction& plr = Factions[faction_id];
-    na_buf_puts(w, ",\"metrics\":{");
-    na_buf_printf(w, "\"energy_reserves\":%d", plr.energy_credits);
+    na_buf_printf(w, pairs ? " energy_reserves=%d" : "\"energy_reserves\":%d", plr.energy_credits);
     /*
     NET energy income, not gross. energy_surplus_total alone is the wrong number under this
     name, and the name is the one that matters: the orchestrator uses energy_income as the RATE
@@ -763,13 +762,13 @@ static void na_write_metrics(NaBuf* w, int faction_id, int base_id) {
     */
     const bool totals_ready = (faction_id != na_accumulating_faction);
     if (totals_ready) {
-        na_buf_printf(w, ",\"energy_income\":%d",
+        na_buf_printf(w, pairs ? " energy_income=%d" : ",\"energy_income\":%d",
                       plr.energy_surplus_total + plr.turn_commerce_income - plr.facility_maint_total);
-        na_buf_printf(w, ",\"labs_output\":%d", plr.labs_total);
+        na_buf_printf(w, pairs ? " labs_output=%d" : ",\"labs_output\":%d", plr.labs_total);
     }
-    na_buf_printf(w, ",\"base_count\":%d", plr.base_count);
-    na_buf_printf(w, ",\"pop_total\":%d", plr.pop_total);
-    na_buf_printf(w, ",\"military_units\":%d", plr.total_combat_units);
+    na_buf_printf(w, pairs ? " base_count=%d" : ",\"base_count\":%d", plr.base_count);
+    na_buf_printf(w, pairs ? " pop_total=%d" : ",\"pop_total\":%d", plr.pop_total);
+    na_buf_printf(w, pairs ? " military_units=%d" : ",\"military_units\":%d", plr.total_combat_units);
 
     /*
     Drones, sweept from the bases because the engine keeps no faction-level total.
@@ -792,7 +791,7 @@ static void na_write_metrics(NaBuf* w, int faction_id, int base_id) {
             drones += Bases[i].drone_total + Bases[i].superdrone_total;
         }
     }
-    na_buf_printf(w, ",\"drone_total\":%d", drones);
+    na_buf_printf(w, pairs ? " drone_total=%d" : ",\"drone_total\":%d", drones);
     /*
     Our units standing on somebody else's tiles — the metric that makes a diplomatic promise
     CHECKABLE (na-nmg).
@@ -827,7 +826,7 @@ static void na_write_metrics(NaBuf* w, int faction_id, int base_id) {
             trespassing++;
         }
     }
-    na_buf_printf(w, ",\"units_in_foreign_territory\":%d", trespassing);
+    na_buf_printf(w, pairs ? " units_in_foreign_territory=%d" : ",\"units_in_foreign_territory\":%d", trespassing);
     /*
     How many factions we are at war with (na-tit) — the metric behind the design's most-cited
     review trigger.
@@ -859,7 +858,12 @@ static void na_write_metrics(NaBuf* w, int faction_id, int base_id) {
             wars++;
         }
     }
-    na_buf_printf(w, ",\"factions_at_war\":%d", wars);
+    na_buf_printf(w, pairs ? " factions_at_war=%d" : ",\"factions_at_war\":%d", wars);
+}
+
+static void na_write_metrics(NaBuf* w, int faction_id, int base_id) {
+    na_buf_puts(w, ",\"metrics\":{");
+    na_write_faction_metrics(w, faction_id, false);
     /*
     Base-scope metrics on base-scope surfaces only.
 
@@ -8005,6 +8009,36 @@ void na_command_tick(void* hwnd_raw) {
         char detail[128];
         snprintf(detail, sizeof(detail), "target=%d until=%d turn=%d", target, until, *CurrentTurn);
         na_cmd_result("withdraw", detail, true);
+        return;
+    }
+
+    // Read live faction state, including at load before any decision has run.
+    if (strncmp(line, "faction-metrics", 15) == 0) {
+        const char* arg = line + 15;
+        if (*arg != ' ' && *arg != '\0') {
+            na_cmd_result("faction-metrics", "usage: faction-metrics <0..7>", false);
+            return;
+        }
+        while (*arg == ' ') { arg++; }
+        // A single digit bounds the parse without integer overflow or partial numbers.
+        const int faction_id = (*arg >= '0' && *arg <= '7') ? *arg++ - '0' : -1;
+        while (*arg == ' ') { arg++; }
+        if (faction_id < 0 || *arg != '\0') {
+            na_cmd_result("faction-metrics", "usage: faction-metrics <0..7>", false);
+            return;
+        }
+        if (!is_alive(faction_id)) {
+            na_cmd_result("faction-metrics", "faction is dead", false);
+            return;
+        }
+        NaBuf detail;
+        na_buf_init(&detail);
+        na_buf_printf(&detail, "faction=%d", faction_id);
+        na_write_faction_metrics(&detail, faction_id, true);
+        na_cmd_result("faction-metrics",
+                      detail.failed ? "metrics buffer allocation failed" : detail.data,
+                      !detail.failed);
+        na_buf_free(&detail);
         return;
     }
 
