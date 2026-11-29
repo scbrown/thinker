@@ -8082,7 +8082,10 @@ void na_command_tick(void* hwnd_raw) {
             na_cmd_result("reseed", "usage: reseed <uint32 decimal 0..4294967295>", false);
             return;
         }
+        // Every stream game_init and setup_random seed: the CRT rand (game_srand), the
+        // engine game_random (game_reseed), Thinker random() and map_rand.
         game_srand(seed);
+        game_reseed(seed);
         random_reseed(seed);
         map_rand.reseed(seed ^ 0xffff);
         char detail[64];
